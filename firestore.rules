@@ -1,0 +1,362 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'a2hide.mariaaji@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Helpers
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['owner', 'manager']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'businessName', 'tagline', 'subheadline', 'location', 'address',
+          'mobileNumber', 'email', 'facebookUrl', 'instagramHandle',
+          'fittingHours', 'bookingHoldHours', 'paymentMethods', 'howToRent',
+          'thingsToKnow', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessName', 'logoUrl', 'heroImageUrl', 'tagline', 'subheadline', 'location', 'address',
+          'mobileNumber', 'email', 'facebookUrl', 'instagramHandle', 'tiktokHandle',
+          'fittingHours', 'bookingHoldHours', 'paymentMethods', 'howToRent',
+          'thingsToKnow', 'homeCopy', 'updatedAt'
+        ])
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 180000))
+        && (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 180000))
+        && (!('homeCopy' in data) || (data.homeCopy is map && data.homeCopy.keys().hasOnly([
+          'heroEyebrow', 'featuredKicker', 'featuredHeading',
+          'howToRentKicker', 'howToRentHeading',
+          'thingsToKnowKicker', 'thingsToKnowHeading',
+          'contactKicker', 'contactHeading'
+        ])))
+        && data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 160
+        && data.subheadline is string && data.subheadline.size() <= 400
+        && data.location is string && data.location.size() <= 120
+        && data.address is string && data.address.size() <= 240
+        && data.mobileNumber is string && data.mobileNumber.size() <= 40
+        && data.email is string && data.email.size() <= 150
+        && data.facebookUrl is string && data.facebookUrl.size() <= 250
+        && data.instagramHandle is string && data.instagramHandle.size() <= 120
+        && (!('tiktokHandle' in data) || (data.tiktokHandle is string && data.tiktokHandle.size() <= 120))
+        && data.fittingHours is string && data.fittingHours.size() <= 160
+        && data.bookingHoldHours is number && data.bookingHoldHours >= 1 && data.bookingHoldHours <= 168
+        && data.paymentMethods is list && data.paymentMethods.size() >= 1 && data.paymentMethods.size() <= 10
+        && data.paymentMethods[0] is map
+        && data.howToRent is list && data.howToRent.size() >= 1 && data.howToRent.size() <= 8
+        && data.howToRent[0] is map
+        && data.thingsToKnow is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDress(data) {
+      return data.keys().hasAll([
+          'code', 'name', 'category', 'description', 'size', 'measurements',
+          'color', 'rentalPrice', 'downPayment', 'securityDeposit', 'status',
+          'featured', 'photos', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'name', 'category', 'description', 'size', 'measurements',
+          'color', 'rentalPrice', 'downPayment', 'securityDeposit', 'status',
+          'featured', 'photos', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32 && data.code.matches('^[A-Za-z0-9\\-_]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category in ['The Chic Collection', 'The Romantic Collection', 'The Elegance Collection', 'The Luxe Collection', 'The Dainty Collection']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && data.size is string && data.size.size() >= 1 && data.size.size() <= 60
+        && data.measurements is map
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 60
+        && data.rentalPrice is number && data.rentalPrice >= 0
+        && data.downPayment is number && data.downPayment >= 0 && data.downPayment <= data.rentalPrice
+        && data.securityDeposit is number && data.securityDeposit >= 0
+        && data.status in ['available', 'unavailable', 'maintenance', 'archived']
+        && data.featured is bool
+        && data.photos is list && data.photos.size() >= 1 && data.photos.size() <= 4
+        && data.photos[0] is string && data.photos[0].size() <= 180000
+        && (data.photos.size() < 2 || (data.photos[1] is string && data.photos[1].size() <= 180000))
+        && (data.photos.size() < 3 || (data.photos[2] is string && data.photos[2].size() <= 180000))
+        && (data.photos.size() < 4 || (data.photos[3] is string && data.photos[3].size() <= 180000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['fullName', 'mobileNumber', 'email', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'mobileNumber', 'email', 'notes', 'createdAt', 'updatedAt'])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.mobileNumber is string && data.mobileNumber.size() >= 7 && data.mobileNumber.size() <= 30
+        && data.email is string && data.email.size() <= 150
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingRef', 'dressId', 'dressCode', 'dressName', 'customerId', 'customerName',
+          'customerMobile', 'customerEmail', 'eventDate', 'pickupDate', 'returnDate',
+          'rentalPrice', 'requiredDownPayment', 'securityDeposit', 'verifiedDownPayment',
+          'balancePaid', 'remainingBalance', 'depositCollected', 'depositRefunded',
+          'status', 'paymentStatus', 'preferredPaymentMethod', 'submittedDownPayment',
+          'paymentReference', 'paymentProofUrl', 'customerNotes', 'adminNotes',
+          'cancellationReason', 'holdExpiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingRef', 'dressId', 'dressCode', 'dressName', 'customerId', 'customerName',
+          'customerMobile', 'customerEmail', 'eventDate', 'pickupDate', 'returnDate',
+          'rentalPrice', 'requiredDownPayment', 'securityDeposit', 'verifiedDownPayment',
+          'balancePaid', 'remainingBalance', 'depositCollected', 'depositRefunded',
+          'status', 'paymentStatus', 'preferredPaymentMethod', 'submittedDownPayment',
+          'paymentReference', 'paymentProofUrl', 'customerNotes', 'adminNotes',
+          'cancellationReason', 'holdExpiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.bookingRef is string && data.bookingRef.size() >= 6 && data.bookingRef.size() <= 32 && data.bookingRef.matches('^[A-Z0-9\\-]+$')
+        && isValidId(data.dressId)
+        && data.dressCode is string && data.dressCode.size() >= 2 && data.dressCode.size() <= 32
+        && data.dressName is string && data.dressName.size() >= 2 && data.dressName.size() <= 120
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.customerMobile is string && data.customerMobile.size() >= 7 && data.customerMobile.size() <= 30
+        && data.customerEmail is string && data.customerEmail.size() <= 150
+        && data.eventDate is string && data.eventDate.size() == 10 && data.eventDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.pickupDate is string && data.pickupDate.size() == 10 && data.pickupDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.returnDate is string && data.returnDate.size() == 10 && data.returnDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.rentalPrice is number && data.rentalPrice >= 0
+        && data.requiredDownPayment is number && data.requiredDownPayment >= 0
+        && data.securityDeposit is number && data.securityDeposit >= 0
+        && data.verifiedDownPayment is number && data.verifiedDownPayment >= 0
+        && data.balancePaid is number && data.balancePaid >= 0
+        && data.remainingBalance is number && data.remainingBalance >= 0
+        && data.depositCollected is number && data.depositCollected >= 0
+        && data.depositRefunded is number && data.depositRefunded >= 0
+        && data.status in ['Pending', 'Confirmed', 'Picked Up', 'Returned', 'Cancelled', 'Rejected']
+        && data.paymentStatus in ['Unpaid', 'Down Payment Submitted', 'Down Payment Verified', 'Balance Paid', 'Deposit Collected', 'Refunded']
+        && data.preferredPaymentMethod is string && data.preferredPaymentMethod.size() >= 1 && data.preferredPaymentMethod.size() <= 80
+        && data.submittedDownPayment is number && data.submittedDownPayment >= 0
+        && data.paymentReference is string && data.paymentReference.size() <= 120
+        && data.paymentProofUrl is string && data.paymentProofUrl.size() <= 180000
+        && data.customerNotes is string && data.customerNotes.size() <= 600
+        && data.adminNotes is string && data.adminNotes.size() <= 600
+        && data.cancellationReason is string && data.cancellationReason.size() <= 400
+        && data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'bookingId', 'bookingRef', 'customerId', 'customerName', 'dressId', 'dressName',
+          'paymentType', 'method', 'amount', 'referenceNumber', 'proofImageUrl',
+          'status', 'notes', 'verifiedBy', 'verifiedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingId', 'bookingRef', 'customerId', 'customerName', 'dressId', 'dressName',
+          'paymentType', 'method', 'amount', 'referenceNumber', 'proofImageUrl',
+          'status', 'notes', 'verifiedBy', 'verifiedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.bookingId)
+        && data.bookingRef is string && data.bookingRef.size() >= 6 && data.bookingRef.size() <= 32
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && isValidId(data.dressId)
+        && data.dressName is string && data.dressName.size() >= 2 && data.dressName.size() <= 120
+        && data.paymentType in ['down_payment', 'rental_balance', 'security_deposit', 'deposit_refund']
+        && data.method is string && data.method.size() >= 1 && data.method.size() <= 80
+        && data.amount is number && data.amount >= 0
+        && data.referenceNumber is string && data.referenceNumber.size() <= 120
+        && data.proofImageUrl is string && data.proofImageUrl.size() <= 180000
+        && data.status in ['Submitted', 'Verified', 'Rejected', 'Refunded']
+        && data.notes is string && data.notes.size() <= 400
+        && data.verifiedBy is string && data.verifiedBy.size() <= 150
+        && data.verifiedAt is string && data.verifiedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAvailabilityBlock(data) {
+      return data.keys().hasAll([
+          'dressId', 'dressCode', 'dressName', 'bookingId', 'bookingRef',
+          'startDate', 'endDate', 'eventDate', 'blockType', 'holdExpiresAt',
+          'reason', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dressId', 'dressCode', 'dressName', 'bookingId', 'bookingRef',
+          'startDate', 'endDate', 'eventDate', 'blockType', 'holdExpiresAt',
+          'reason', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.dressId)
+        && data.dressCode is string && data.dressCode.size() >= 2 && data.dressCode.size() <= 32
+        && data.dressName is string && data.dressName.size() >= 2 && data.dressName.size() <= 120
+        && data.bookingId is string && data.bookingId.size() <= 128
+        && data.bookingRef is string && data.bookingRef.size() <= 32
+        && data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.eventDate is string && data.eventDate.size() <= 10
+        && data.blockType in ['pending_hold', 'confirmed_booking', 'maintenance', 'personal_use']
+        && data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40
+        && data.reason is string && data.reason.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminUser(incoming()) && incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isAdmin() && isValidAdminUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'public';
+      allow list: if false;
+      allow create: if isValidId(settingId) && settingId == 'public' && isAdmin() && isValidSiteSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && settingId == 'public' && isAdmin() && isValidSiteSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /dresses/{dressId} {
+      allow get: if isValidId(dressId);
+      allow list: if true;
+      allow create: if isValidId(dressId) && isAdmin() && isValidDress(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(dressId) && isAdmin() && isValidDress(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(dressId) && isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId)
+        && isAdmin()
+        && isValidCustomer(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().status == 'Pending'
+        && incoming().paymentStatus in ['Unpaid', 'Down Payment Submitted']
+        && incoming().verifiedDownPayment == 0
+        && incoming().balancePaid == 0
+        && incoming().remainingBalance == incoming().rentalPrice
+        && incoming().depositCollected == 0
+        && incoming().depositRefunded == 0
+        && incoming().adminNotes == ''
+        && incoming().cancellationReason == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/dresses/$(incoming().dressId))
+        && get(/databases/$(database)/documents/dresses/$(incoming().dressId)).data.status == 'available'
+        && incoming().rentalPrice == get(/databases/$(database)/documents/dresses/$(incoming().dressId)).data.rentalPrice
+        && incoming().requiredDownPayment == get(/databases/$(database)/documents/dresses/$(incoming().dressId)).data.downPayment
+        && incoming().securityDeposit == get(/databases/$(database)/documents/dresses/$(incoming().dressId)).data.securityDeposit
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId));
+      allow update: if isValidId(bookingId)
+        && isAdmin()
+        && isValidBooking(incoming())
+        && incoming().bookingRef == existing().bookingRef
+        && incoming().dressId == existing().dressId
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(paymentId)
+        && isValidPayment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            incoming().paymentType == 'down_payment'
+            && incoming().status == 'Submitted'
+            && incoming().verifiedBy == ''
+            && incoming().verifiedAt == ''
+            && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+          )
+        );
+      allow update: if isValidId(paymentId)
+        && isAdmin()
+        && isValidPayment(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /availabilityBlocks/{blockId} {
+      allow get: if isValidId(blockId);
+      allow list: if true;
+      allow create: if isValidId(blockId)
+        && isValidAvailabilityBlock(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/dresses/$(incoming().dressId))
+        && (
+          isAdmin() || (
+            incoming().blockType == 'pending_hold'
+            && isValidId(incoming().bookingId)
+            && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+          )
+        );
+      allow update: if isValidId(blockId)
+        && isAdmin()
+        && isValidAvailabilityBlock(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(blockId) && isAdmin();
+    }
+  }
+}

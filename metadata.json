@@ -1,0 +1,6 @@
+{
+  "name": "AJIÉ Dress Rental",
+  "description": "Home-based Vietnamese dress rental boutique in Taytay, Rizal, Philippines — Your Special Day, Your Perfect Dress.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
