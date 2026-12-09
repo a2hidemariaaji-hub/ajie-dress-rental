@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Upload } from 'lucide-react';
-import { HERO_ATELIER_IMAGE } from '../../data/defaults.ts';
+import { DEFAULT_RENTAL_CONTRACT_TERMS, HERO_ATELIER_IMAGE } from '../../data/defaults.ts';
 import { saveSiteSettings } from '../../services/firestoreService.ts';
 import type { SiteSettings } from '../../types/ajie.ts';
 import { compressImageFile } from '../../utils/imageUpload.ts';
@@ -675,6 +675,41 @@ export function AdminSettingsTab({ settings, onRefresh, onNotify }: AdminSetting
                 />
               </div>
             </div>
+          </div>
+
+          <div className="pt-4 border-t border-[#5B0F1F]/10 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 className="font-display text-xl text-[#5B0F1F]">
+                  Rental Contract Terms &amp; Conditions
+                </h4>
+                <p className="text-xs text-[#5C4D50]">
+                  Printed on every AJIÉ Dress Rental Contract and shown to clients before booking.
+                  Put each numbered clause on its own line.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({ ...form, rentalContractTerms: DEFAULT_RENTAL_CONTRACT_TERMS })
+                }
+                className="px-3 py-1.5 border border-[#5B0F1F]/25 text-xs text-[#5B0F1F] self-start cursor-pointer hover:bg-[#F8F5EF]"
+              >
+                Reset to Standard Terms
+              </button>
+            </div>
+            <textarea
+              rows={8}
+              maxLength={4000}
+              value={form.rentalContractTerms ?? DEFAULT_RENTAL_CONTRACT_TERMS}
+              onChange={(e) =>
+                setForm({ ...form, rentalContractTerms: e.target.value.slice(0, 4000) })
+              }
+              className="w-full bg-[#F8F5EF] border border-[#5B0F1F]/20 px-3.5 py-2.5 text-xs leading-relaxed text-[#221719]"
+            />
+            <p className="text-[11px] text-[#5C4D50] tabular-nums text-right">
+              {(form.rentalContractTerms ?? DEFAULT_RENTAL_CONTRACT_TERMS).length} / 4000 characters
+            </p>
           </div>
 
           <button

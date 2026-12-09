@@ -82,6 +82,9 @@ export async function fetchSiteSettings(): Promise<{ settings: SiteSettings; exi
     if (data.tiktokHandle === undefined || data.tiktokHandle === '@ajiedressrental') {
       data.tiktokHandle = DEFAULT_SITE_SETTINGS.tiktokHandle;
     }
+    if (!data.rentalContractTerms) {
+      data.rentalContractTerms = DEFAULT_SITE_SETTINGS.rentalContractTerms;
+    }
     return { settings: data, existsInDb: true };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -134,6 +137,8 @@ export interface CreateBookingPayload {
   paymentProofUrl: string;
   customerNotes: string;
   bookingHoldHours: number;
+  contractAccepted?: boolean;
+  contractSignedName?: string;
 }
 
 export async function submitCustomerBooking(payload: CreateBookingPayload): Promise<{
@@ -217,6 +222,9 @@ export async function submitCustomerBooking(payload: CreateBookingPayload): Prom
     adminNotes: '',
     cancellationReason: '',
     holdExpiresAt,
+    contractAccepted: Boolean(payload.contractAccepted),
+    contractSignedName: (payload.contractSignedName || payload.customerFullName).trim().slice(0, 120),
+    contractSignedAt: payload.contractAccepted ? new Date().toISOString() : '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });

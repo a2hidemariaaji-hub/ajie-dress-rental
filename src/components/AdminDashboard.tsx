@@ -457,6 +457,7 @@ export function AdminDashboard({
           payments={payments}
           bookings={bookings}
           blocks={blocks}
+          settings={settings}
           adminEmail={user.email || ''}
           onRefresh={loadAdminData}
           onNotify={onNotify}

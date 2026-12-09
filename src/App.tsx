@@ -111,7 +111,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-[#F8F5EF] text-[#221719]">
+      <div id="ajie-app-shell" className="min-h-screen flex flex-col bg-[#F8F5EF] text-[#221719]">
         <Navbar
           businessName={settings.businessName}
           logoUrl={settings.logoUrl}

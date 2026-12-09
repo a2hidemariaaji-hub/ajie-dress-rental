@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Eye, Search, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, FileCheck2, FileText, Receipt, Search, X, XCircle } from 'lucide-react';
 import { formatDisplayDate, formatPHP } from '../../data/defaults.ts';
 import {
   cancelOrRejectBooking,
@@ -9,6 +9,7 @@ import {
   verifyDownPaymentAndOptionallyConfirm
 } from '../../services/firestoreService.ts';
 import type { AvailabilityBlock, Booking, PaymentRecord, SiteSettings } from '../../types/ajie.ts';
+import { type DocumentKind, RentalDocumentModal } from '../RentalDocumentModal.tsx';
 
 interface AdminBookingsTabProps {
   bookings: Booking[];
@@ -34,6 +35,7 @@ export function AdminBookingsTab({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [activeBooking, setActiveBooking] = useState<Booking | null>(null);
+  const [docViewer, setDocViewer] = useState<{ booking: Booking; tab: DocumentKind } | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Action inputs inside modal
@@ -182,14 +184,25 @@ export function AdminBookingsTab({
                     {formatPHP(b.remainingBalance)}
                   </td>
                   <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => openModal(b)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium hover:bg-[#F8F5EF] cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      Manage
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDocViewer({ booking: b, tab: 'invoice' })}
+                        title="Open Invoice, Receipt, or Contract"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#D4AF7F] bg-[#F8F5EF] text-[#5B0F1F] text-xs font-medium hover:bg-[#E8D7D1]/40 cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        Docs
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openModal(b)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium hover:bg-[#F8F5EF] cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Manage
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -223,6 +236,39 @@ export function AdminBookingsTab({
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {/* Printable Boutique Documents Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F8F5EF] border border-[#D4AF7F]/60 px-4 py-3">
+              <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7544] font-semibold">
+                Printable Boutique Documents
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDocViewer({ booking: activeBooking, tab: 'invoice' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium hover:bg-[#5B0F1F] hover:text-[#F8F5EF] transition-colors cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Invoice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocViewer({ booking: activeBooking, tab: 'receipt' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium hover:bg-[#5B0F1F] hover:text-[#F8F5EF] transition-colors cursor-pointer"
+                >
+                  <Receipt className="w-3.5 h-3.5" />
+                  Official Receipt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocViewer({ booking: activeBooking, tab: 'contract' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium hover:bg-[#5B0F1F] hover:text-[#F8F5EF] transition-colors cursor-pointer"
+                >
+                  <FileCheck2 className="w-3.5 h-3.5" />
+                  Rental Contract
+                </button>
+              </div>
             </div>
 
             {/* Summary Grid */}
@@ -582,6 +628,16 @@ export function AdminBookingsTab({
             )}
           </div>
         </div>
+      )}
+
+      {docViewer && (
+        <RentalDocumentModal
+          booking={docViewer.booking}
+          settings={settings}
+          payments={payments}
+          initialTab={docViewer.tab}
+          onClose={() => setDocViewer(null)}
+        />
       )}
     </div>
   );

@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { CheckCircle2, Receipt, XCircle } from 'lucide-react';
 import { formatPHP } from '../../data/defaults.ts';
 import {
   rejectSubmittedPayment,
   verifyDownPaymentAndOptionallyConfirm
 } from '../../services/firestoreService.ts';
-import type { AvailabilityBlock, Booking, PaymentRecord } from '../../types/ajie.ts';
+import type { AvailabilityBlock, Booking, PaymentRecord, SiteSettings } from '../../types/ajie.ts';
+import { RentalDocumentModal } from '../RentalDocumentModal.tsx';
 
 interface AdminPaymentsTabProps {
   payments: PaymentRecord[];
   bookings: Booking[];
   blocks: AvailabilityBlock[];
+  settings: SiteSettings;
   adminEmail: string;
   onRefresh: () => Promise<void>;
   onNotify: (type: 'success' | 'error', message: string) => void;
@@ -20,6 +22,7 @@ export function AdminPaymentsTab({
   payments,
   bookings,
   blocks,
+  settings,
   adminEmail,
   onRefresh,
   onNotify
@@ -27,6 +30,7 @@ export function AdminPaymentsTab({
   const [typeFilter, setTypeFilter] = useState('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
+  const [receiptPayment, setReceiptPayment] = useState<PaymentRecord | null>(null);
 
   const summary = useMemo(() => {
     let rentalIncome = 0;
@@ -188,7 +192,7 @@ export function AdminPaymentsTab({
                 <th className="py-3 px-4 font-medium">Method &amp; Ref</th>
                 <th className="py-3 px-4 font-medium text-right">Amount</th>
                 <th className="py-3 px-4 font-medium">Status</th>
-                <th className="py-3 px-4 font-medium text-right">Verify</th>
+                <th className="py-3 px-4 font-medium text-right">Actions &amp; Receipt</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#5B0F1F]/10">
@@ -222,30 +226,40 @@ export function AdminPaymentsTab({
                   </td>
                   <td className="py-3 px-4 text-xs font-medium whitespace-nowrap">{p.status}</td>
                   <td className="py-3 px-4 text-right whitespace-nowrap">
-                    {p.status === 'Submitted' ? (
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busyId === p.id}
-                          onClick={() => handleVerifyPayment(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#166534] text-white text-xs cursor-pointer"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Verify
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === p.id}
-                          onClick={() => handleRejectPayment(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#991B1B]/40 text-[#991B1B] text-xs cursor-pointer"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          Reject
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-[#5C4D50]">{p.verifiedBy || 'Recorded'}</span>
-                    )}
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      {p.status === 'Submitted' ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyId === p.id}
+                            onClick={() => handleVerifyPayment(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#166534] text-white text-xs cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === p.id}
+                            onClick={() => handleRejectPayment(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#991B1B]/40 text-[#991B1B] text-xs cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Reject
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-[#5C4D50] mr-1">{p.verifiedBy || 'Recorded'}</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setReceiptPayment(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#D4AF7F] bg-[#F8F5EF] text-[#5B0F1F] text-xs font-medium hover:bg-[#E8D7D1]/40 cursor-pointer"
+                      >
+                        <Receipt className="w-3.5 h-3.5" />
+                        {p.status === 'Verified' || p.status === 'Refunded' ? 'Receipt' : 'Voucher'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -270,6 +284,50 @@ export function AdminPaymentsTab({
             </button>
           </div>
         </div>
+      )}
+
+      {receiptPayment && (
+        <RentalDocumentModal
+          booking={
+            bookings.find((b) => b.id === receiptPayment.bookingId) || {
+              id: receiptPayment.bookingId,
+              bookingRef: receiptPayment.bookingRef,
+              dressId: receiptPayment.dressId,
+              dressCode: receiptPayment.dressId,
+              dressName: receiptPayment.dressName,
+              customerId: receiptPayment.customerId,
+              customerName: receiptPayment.customerName,
+              customerMobile: '—',
+              customerEmail: '',
+              eventDate: '',
+              pickupDate: '',
+              returnDate: '',
+              rentalPrice: receiptPayment.amount,
+              requiredDownPayment: receiptPayment.amount,
+              securityDeposit: 0,
+              verifiedDownPayment: receiptPayment.status === 'Verified' ? receiptPayment.amount : 0,
+              balancePaid: 0,
+              remainingBalance: 0,
+              depositCollected: 0,
+              depositRefunded: 0,
+              status: 'Confirmed',
+              paymentStatus: 'Down Payment Verified',
+              preferredPaymentMethod: receiptPayment.method,
+              submittedDownPayment: receiptPayment.amount,
+              paymentReference: receiptPayment.referenceNumber,
+              paymentProofUrl: receiptPayment.proofImageUrl,
+              customerNotes: '',
+              adminNotes: '',
+              cancellationReason: '',
+              holdExpiresAt: ''
+            }
+          }
+          settings={settings}
+          payments={payments}
+          focusedPayment={receiptPayment}
+          initialTab="receipt"
+          onClose={() => setReceiptPayment(null)}
+        />
       )}
     </div>
   );

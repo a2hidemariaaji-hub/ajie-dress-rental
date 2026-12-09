@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Lock, Upload } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, FileCheck2, FileText, Lock, Upload } from 'lucide-react';
 import { formatDisplayDate, formatPHP, todayISO } from '../data/defaults.ts';
 import { findConflictingBlocks, submitCustomerBooking } from '../services/firestoreService.ts';
-import type { AvailabilityBlock, Dress, PaymentStatus, SiteSettings } from '../types/ajie.ts';
+import type { AvailabilityBlock, Booking, Dress, PaymentStatus, SiteSettings } from '../types/ajie.ts';
 import { compressImageFile } from '../utils/imageUpload.ts';
 import { DressImage } from './DressImage.tsx';
+import { type DocumentKind, RentalDocumentModal } from './RentalDocumentModal.tsx';
 
 interface BookingPageProps {
   dresses: Dress[];
@@ -20,9 +21,12 @@ interface BookingPageProps {
 
 interface BookingReceipt {
   bookingRef: string;
+  dressId: string;
   dressName: string;
   dressCode: string;
   customerName: string;
+  customerMobile: string;
+  customerEmail: string;
   eventDate: string;
   pickupDate: string;
   returnDate: string;
@@ -30,8 +34,12 @@ interface BookingReceipt {
   requiredDownPayment: number;
   submittedDownPayment: number;
   securityDeposit: number;
+  preferredPaymentMethod: string;
+  paymentReference: string;
   paymentStatus: PaymentStatus;
   holdExpiresAt: string;
+  contractSignedName: string;
+  contractSignedAt: string;
 }
 
 function shiftDate(iso: string, deltaDays: number): string {
@@ -83,6 +91,12 @@ export function BookingPage({
   const [paymentReference, setPaymentReference] = useState('');
   const [paymentProofUrl, setPaymentProofUrl] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
+  const [agreedToContract, setAgreedToContract] = useState(false);
+  const [docViewer, setDocViewer] = useState<{
+    booking: Booking;
+    tab: DocumentKind;
+    tabs: DocumentKind[];
+  } | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
@@ -186,8 +200,13 @@ export function BookingPage({
       setFormError(dateValidation.message || 'Please check your selected dates.');
       return;
     }
+    if (!agreedToContract) {
+      setFormError('Please read and agree to the AJIÉ Dress Rental Contract & Terms before submitting.');
+      return;
+    }
 
     setSubmitting(true);
+    const signedAt = new Date().toISOString();
     try {
       const result = await submitCustomerBooking({
         dress: selectedDress,
@@ -202,15 +221,20 @@ export function BookingPage({
         paymentReference,
         paymentProofUrl,
         customerNotes,
-        bookingHoldHours: settings.bookingHoldHours
+        bookingHoldHours: settings.bookingHoldHours,
+        contractAccepted: true,
+        contractSignedName: fullName.trim()
       });
 
       await onBookingCreated();
       setReceipt({
         bookingRef: result.bookingRef,
+        dressId: selectedDress.id,
         dressName: selectedDress.name,
         dressCode: selectedDress.code,
         customerName: fullName.trim(),
+        customerMobile: mobileNumber.trim(),
+        customerEmail: email.trim(),
         eventDate,
         pickupDate,
         returnDate,
@@ -218,8 +242,12 @@ export function BookingPage({
         requiredDownPayment: selectedDress.downPayment,
         submittedDownPayment: Number(downPaymentAmount || 0),
         securityDeposit: selectedDress.securityDeposit,
+        preferredPaymentMethod: paymentMethod,
+        paymentReference: paymentReference.trim(),
         paymentStatus: result.paymentStatus,
-        holdExpiresAt: result.holdExpiresAt
+        holdExpiresAt: result.holdExpiresAt,
+        contractSignedName: fullName.trim(),
+        contractSignedAt: signedAt
       });
       onNotify('success', `Booking request ${result.bookingRef} submitted.`);
     } catch (err) {
@@ -231,6 +259,77 @@ export function BookingPage({
       setSubmitting(false);
     }
   };
+
+  const buildDraftBookingForContract = (): Booking => ({
+    id: 'preview',
+    bookingRef: 'DRAFT-PREVIEW',
+    dressId: selectedDress?.id || 'dress',
+    dressCode: selectedDress?.code || 'AJ-000',
+    dressName: selectedDress?.name || 'Selected Dress',
+    customerId: 'preview-customer',
+    customerName: fullName.trim() || 'Client Name',
+    customerMobile: mobileNumber.trim() || '—',
+    customerEmail: email.trim(),
+    eventDate: eventDate || todayStr,
+    pickupDate: pickupDate || todayStr,
+    returnDate: returnDate || todayStr,
+    rentalPrice: selectedDress?.rentalPrice || 0,
+    requiredDownPayment: selectedDress?.downPayment || 0,
+    securityDeposit: selectedDress?.securityDeposit || 0,
+    verifiedDownPayment: 0,
+    balancePaid: 0,
+    remainingBalance: selectedDress?.rentalPrice || 0,
+    depositCollected: 0,
+    depositRefunded: 0,
+    status: 'Pending',
+    paymentStatus: 'Unpaid',
+    preferredPaymentMethod: paymentMethod,
+    submittedDownPayment: Number(downPaymentAmount || 0),
+    paymentReference: paymentReference.trim(),
+    paymentProofUrl: '',
+    customerNotes: customerNotes.trim(),
+    adminNotes: '',
+    cancellationReason: '',
+    holdExpiresAt: '',
+    contractAccepted: agreedToContract,
+    contractSignedName: fullName.trim()
+  });
+
+  const buildReceiptBooking = (r: BookingReceipt): Booking => ({
+    id: r.bookingRef,
+    bookingRef: r.bookingRef,
+    dressId: r.dressId,
+    dressCode: r.dressCode,
+    dressName: r.dressName,
+    customerId: 'client',
+    customerName: r.customerName,
+    customerMobile: r.customerMobile,
+    customerEmail: r.customerEmail,
+    eventDate: r.eventDate,
+    pickupDate: r.pickupDate,
+    returnDate: r.returnDate,
+    rentalPrice: r.rentalPrice,
+    requiredDownPayment: r.requiredDownPayment,
+    securityDeposit: r.securityDeposit,
+    verifiedDownPayment: 0,
+    balancePaid: 0,
+    remainingBalance: r.rentalPrice,
+    depositCollected: 0,
+    depositRefunded: 0,
+    status: 'Pending',
+    paymentStatus: r.paymentStatus,
+    preferredPaymentMethod: r.preferredPaymentMethod,
+    submittedDownPayment: r.submittedDownPayment,
+    paymentReference: r.paymentReference,
+    paymentProofUrl: '',
+    customerNotes: '',
+    adminNotes: '',
+    cancellationReason: '',
+    holdExpiresAt: r.holdExpiresAt,
+    contractAccepted: true,
+    contractSignedName: r.contractSignedName,
+    contractSignedAt: r.contractSignedAt
+  });
 
   if (receipt) {
     return (
@@ -307,20 +406,61 @@ export function BookingPage({
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={() => setReceipt(null)}
-              className="px-6 py-3 bg-[#5B0F1F] text-[#F8F5EF] text-xs font-medium tracking-[0.14em] uppercase cursor-pointer"
+              onClick={() =>
+                setDocViewer({
+                  booking: buildReceiptBooking(receipt),
+                  tab: 'invoice',
+                  tabs: ['invoice', 'contract']
+                })
+              }
+              className="inline-flex items-center gap-2 px-5 py-3 bg-[#5B0F1F] text-[#F8F5EF] text-xs font-medium tracking-[0.14em] uppercase cursor-pointer"
+            >
+              <FileText className="w-4 h-4" />
+              View / Print Invoice
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDocViewer({
+                  booking: buildReceiptBooking(receipt),
+                  tab: 'contract',
+                  tabs: ['invoice', 'contract']
+                })
+              }
+              className="inline-flex items-center gap-2 px-5 py-3 border border-[#D4AF7F] bg-[#F8F5EF] text-[#5B0F1F] text-xs font-medium tracking-[0.14em] uppercase cursor-pointer"
+            >
+              <FileCheck2 className="w-4 h-4" />
+              View / Print Rental Contract
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReceipt(null);
+                setAgreedToContract(false);
+              }}
+              className="px-5 py-3 border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium tracking-[0.14em] uppercase cursor-pointer"
             >
               Submit Another Booking
             </button>
             <button
               type="button"
               onClick={() => onNavigateCalendar()}
-              className="px-6 py-3 border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium tracking-[0.14em] uppercase cursor-pointer"
+              className="px-5 py-3 border border-[#5B0F1F]/25 text-[#5C4D50] text-xs font-medium tracking-[0.14em] uppercase cursor-pointer"
             >
-              View Availability Calendar
+              View Calendar
             </button>
           </div>
         </div>
+
+        {docViewer && (
+          <RentalDocumentModal
+            booking={docViewer.booking}
+            settings={settings}
+            initialTab={docViewer.tab}
+            availableTabs={docViewer.tabs}
+            onClose={() => setDocViewer(null)}
+          />
+        )}
       </section>
     );
   }
@@ -602,6 +742,41 @@ export function BookingPage({
                 />
               </div>
 
+              <div className="bg-[#F8F5EF] border border-[#D4AF7F]/70 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7544] font-semibold">
+                    4. Rental Contract &amp; Agreement
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDocViewer({
+                        booking: buildDraftBookingForContract(),
+                        tab: 'contract',
+                        tabs: ['contract']
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5B0F1F] underline cursor-pointer"
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    Read Rental Contract
+                  </button>
+                </div>
+                <label className="flex items-start gap-2.5 text-xs text-[#221719] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={agreedToContract}
+                    onChange={(e) => setAgreedToContract(e.target.checked)}
+                    className="mt-0.5 accent-[#5B0F1F]"
+                  />
+                  <span>
+                    I have read and agree to the <strong>AJIÉ Dress Rental Contract &amp; Terms</strong>,
+                    including down payment rules, garment care guidelines, return schedule, and
+                    refundable security deposit terms.
+                  </span>
+                </label>
+              </div>
+
               <p className="text-xs text-[#5C4D50] flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-[#9A7544] shrink-0" />
                 <span>
@@ -709,6 +884,16 @@ export function BookingPage({
           )}
         </aside>
       </div>
+
+      {docViewer && (
+        <RentalDocumentModal
+          booking={docViewer.booking}
+          settings={settings}
+          initialTab={docViewer.tab}
+          availableTabs={docViewer.tabs}
+          onClose={() => setDocViewer(null)}
+        />
+      )}
     </section>
   );
 }

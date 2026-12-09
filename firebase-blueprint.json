@@ -35,6 +35,7 @@
         "paymentMethods": { "type": "array" },
         "howToRent": { "type": "array" },
         "thingsToKnow": { "type": "object" },
+        "rentalContractTerms": { "type": "string", "maxLength": 4000 },
         "homeCopy": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -123,6 +124,9 @@
         "adminNotes": { "type": "string", "maxLength": 600 },
         "cancellationReason": { "type": "string", "maxLength": 400 },
         "holdExpiresAt": { "type": "string", "maxLength": 40 },
+        "contractAccepted": { "type": "boolean" },
+        "contractSignedName": { "type": "string", "maxLength": 120 },
+        "contractSignedAt": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

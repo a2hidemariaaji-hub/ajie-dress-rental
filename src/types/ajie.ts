@@ -104,6 +104,9 @@ export interface Booking {
   adminNotes: string;
   cancellationReason: string;
   holdExpiresAt: string;
+  contractAccepted?: boolean;
+  contractSignedName?: string;
+  contractSignedAt?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -196,6 +199,7 @@ export interface SiteSettings {
   paymentMethods: PaymentMethodConfig[];
   howToRent: HowToRentStep[];
   thingsToKnow: ThingsToKnowContent;
+  rentalContractTerms?: string;
   homeCopy?: HomeCopySettings;
   updatedAt?: unknown;
 }

@@ -42,6 +42,13 @@ export const DEFAULT_HOME_COPY: HomeCopySettings = {
   contactHeading: 'Appointments & Inquiries'
 };
 
+export const DEFAULT_RENTAL_CONTRACT_TERMS = `1. RESERVATION & DOWN PAYMENT: A booking is considered Confirmed only upon verification of the required reservation down payment by AJIÉ Dress Rental. Pending reservation holds expire automatically if down payment is not verified within the specified hold window. Down payments are strictly non-refundable and non-transferable once dates are locked.
+2. PICKUP, REMAINING BALANCE & SECURITY DEPOSIT: The remaining rental balance and a separate refundable security deposit must be settled in full on or before dress pickup. A valid government-issued ID may be presented for verification on pickup day.
+3. GARMENT CARE & PROHIBITED ALTERATIONS: The Client agrees to handle the rented garment with utmost care. Cutting, gluing, ironing directly on delicate silk/beading, using double-sided tape directly on silk/lace, or making any permanent alterations is strictly prohibited. Do not wash, dry-clean, or bleach the garment; normal cleaning is handled by AJIÉ.
+4. RETURN SCHEDULE & LATE FEES: The dress (including all included accessories, belt, garment bag, and hanger) must be returned on the agreed Return Date. Late returns without prior written approval will incur a daily late fee of ₱500 per day, deductible from the security deposit.
+5. DAMAGE, STAINS & LOSS: The refundable security deposit will be returned upon inspection on the Return Date if the dress is returned in good condition. Repair costs for tears, cigarette burns, stubborn makeup/ink/wine stains, missing beads, or damaged zippers will be deducted from the security deposit; if repair or replacement exceeds the deposit, the Client agrees to pay the difference.
+6. CANCELLATIONS & RESCHEDULING: Cancellations forfeit the reservation down payment. One-time rescheduling is subject to dress availability and at least 7 days advance notice before the original pickup date.`;
+
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   businessName: 'AJIÉ',
   logoUrl: '',
@@ -128,7 +135,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
       'Please review the measurements and ask questions before booking. Fitting arrangements are by appointment.',
     careAndReturns:
       'Please follow the agreed pickup and return schedule and handle each dress with care. Full rental terms will be shared before confirmation.'
-  }
+  },
+  rentalContractTerms: DEFAULT_RENTAL_CONTRACT_TERMS
 };
 
 export const STARTER_DRESSES: Dress[] = [

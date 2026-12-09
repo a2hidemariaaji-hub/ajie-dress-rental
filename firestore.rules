@@ -57,11 +57,12 @@ service cloud.firestore {
           'businessName', 'logoUrl', 'heroImageUrl', 'tagline', 'subheadline', 'location', 'address',
           'mobileNumber', 'email', 'facebookUrl', 'instagramHandle', 'tiktokHandle',
           'fittingHours', 'bookingHoldHours', 'paymentMethods', 'howToRent',
-          'thingsToKnow', 'homeCopy', 'updatedAt'
+          'thingsToKnow', 'rentalContractTerms', 'homeCopy', 'updatedAt'
         ])
         && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80
         && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 180000))
         && (!('heroImageUrl' in data) || (data.heroImageUrl is string && data.heroImageUrl.size() <= 180000))
+        && (!('rentalContractTerms' in data) || (data.rentalContractTerms is string && data.rentalContractTerms.size() <= 4000))
         && (!('homeCopy' in data) || (data.homeCopy is map && data.homeCopy.keys().hasOnly([
           'heroEyebrow', 'featuredKicker', 'featuredHeading',
           'howToRentKicker', 'howToRentHeading',
@@ -147,7 +148,8 @@ service cloud.firestore {
           'balancePaid', 'remainingBalance', 'depositCollected', 'depositRefunded',
           'status', 'paymentStatus', 'preferredPaymentMethod', 'submittedDownPayment',
           'paymentReference', 'paymentProofUrl', 'customerNotes', 'adminNotes',
-          'cancellationReason', 'holdExpiresAt', 'createdAt', 'updatedAt'
+          'cancellationReason', 'holdExpiresAt', 'contractAccepted', 'contractSignedName',
+          'contractSignedAt', 'createdAt', 'updatedAt'
         ])
         && data.bookingRef is string && data.bookingRef.size() >= 6 && data.bookingRef.size() <= 32 && data.bookingRef.matches('^[A-Z0-9\\-]+$')
         && isValidId(data.dressId)
@@ -178,6 +180,9 @@ service cloud.firestore {
         && data.adminNotes is string && data.adminNotes.size() <= 600
         && data.cancellationReason is string && data.cancellationReason.size() <= 400
         && data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40
+        && (!('contractAccepted' in data) || data.contractAccepted is bool)
+        && (!('contractSignedName' in data) || (data.contractSignedName is string && data.contractSignedName.size() <= 120))
+        && (!('contractSignedAt' in data) || (data.contractSignedAt is string && data.contractSignedAt.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
