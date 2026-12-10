@@ -37,6 +37,8 @@ export type BlockType =
   | 'maintenance'
   | 'personal_use';
 
+export type FulfillmentMethod = 'pickup' | 'lalamove';
+
 export interface DressMeasurements {
   bust: string;
   waist: string;
@@ -104,6 +106,9 @@ export interface Booking {
   adminNotes: string;
   cancellationReason: string;
   holdExpiresAt: string;
+  fulfillmentMethod?: FulfillmentMethod;
+  deliveryAddress?: string;
+  deliveryNotes?: string;
   contractAccepted?: boolean;
   contractSignedName?: string;
   contractSignedAt?: string;

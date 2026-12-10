@@ -231,6 +231,20 @@ export function RentalDocumentModal({
                 <p className="text-[#5C4D50] tabular-nums">
                   Return: <strong className="text-[#221719]">{formatDisplayDate(booking.returnDate)}</strong>
                 </p>
+                <p className="text-[#5C4D50]">
+                  Fulfillment:{' '}
+                  <strong className="text-[#221719]">
+                    {booking.fulfillmentMethod === 'lalamove'
+                      ? 'Delivery via Lalamove'
+                      : 'Shop Pick-up (Taytay Atelier)'}
+                  </strong>
+                </p>
+                {booking.fulfillmentMethod === 'lalamove' && booking.deliveryAddress && (
+                  <p className="text-[11px] text-[#5C4D50]">
+                    Address: <span className="text-[#221719]">{booking.deliveryAddress}</span>
+                    {booking.deliveryNotes ? ` (${booking.deliveryNotes})` : ''}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -385,6 +399,12 @@ export function RentalDocumentModal({
                   Event Date: {formatDisplayDate(booking.eventDate)} · Return:{' '}
                   {formatDisplayDate(booking.returnDate)}
                 </p>
+                <p className="text-[#5C4D50]">
+                  Fulfillment:{' '}
+                  {booking.fulfillmentMethod === 'lalamove'
+                    ? 'Delivery via Lalamove'
+                    : 'Shop Pick-up'}
+                </p>
                 <p className="text-[#5C4D50]">Payment Status: {booking.paymentStatus}</p>
               </div>
             </div>
@@ -537,6 +557,12 @@ export function RentalDocumentModal({
                   </p>
                   <p className="tabular-nums">
                     <strong>Return Date:</strong> {formatDisplayDate(booking.returnDate)}
+                  </p>
+                  <p>
+                    <strong>Fulfillment:</strong>{' '}
+                    {booking.fulfillmentMethod === 'lalamove'
+                      ? `Delivery via Lalamove (${booking.deliveryAddress || 'Address provided'})`
+                      : 'Shop Pick-up (Taytay Home Atelier)'}
                   </p>
                 </div>
               </div>

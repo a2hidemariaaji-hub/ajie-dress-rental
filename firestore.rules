@@ -148,7 +148,8 @@ service cloud.firestore {
           'balancePaid', 'remainingBalance', 'depositCollected', 'depositRefunded',
           'status', 'paymentStatus', 'preferredPaymentMethod', 'submittedDownPayment',
           'paymentReference', 'paymentProofUrl', 'customerNotes', 'adminNotes',
-          'cancellationReason', 'holdExpiresAt', 'contractAccepted', 'contractSignedName',
+          'cancellationReason', 'holdExpiresAt', 'fulfillmentMethod', 'deliveryAddress',
+          'deliveryNotes', 'contractAccepted', 'contractSignedName',
           'contractSignedAt', 'createdAt', 'updatedAt'
         ])
         && data.bookingRef is string && data.bookingRef.size() >= 6 && data.bookingRef.size() <= 32 && data.bookingRef.matches('^[A-Z0-9\\-]+$')
@@ -180,6 +181,10 @@ service cloud.firestore {
         && data.adminNotes is string && data.adminNotes.size() <= 600
         && data.cancellationReason is string && data.cancellationReason.size() <= 400
         && data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40
+        && (!('fulfillmentMethod' in data) || data.fulfillmentMethod in ['pickup', 'lalamove'])
+        && (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 300))
+        && (!('deliveryNotes' in data) || (data.deliveryNotes is string && data.deliveryNotes.size() <= 250))
+        && (!('fulfillmentMethod' in data) || data.fulfillmentMethod != 'lalamove' || ('deliveryAddress' in data && data.deliveryAddress is string && data.deliveryAddress.size() >= 5))
         && (!('contractAccepted' in data) || data.contractAccepted is bool)
         && (!('contractSignedName' in data) || (data.contractSignedName is string && data.contractSignedName.size() <= 120))
         && (!('contractSignedAt' in data) || (data.contractSignedAt is string && data.contractSignedAt.size() <= 40))

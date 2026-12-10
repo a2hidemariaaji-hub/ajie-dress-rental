@@ -1,6 +1,21 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Eye, FileCheck2, FileText, Receipt, Search, X, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Eye,
+  FileCheck2,
+  FileText,
+  Mail,
+  Receipt,
+  Search,
+  Send,
+  X,
+  XCircle
+} from 'lucide-react';
 import { formatDisplayDate, formatPHP } from '../../data/defaults.ts';
+import {
+  buildBookingConfirmationMailtoUrl,
+  triggerBookingEmail
+} from '../../services/emailService.ts';
 import {
   cancelOrRejectBooking,
   confirmBookingReservation,
@@ -81,15 +96,106 @@ export function AdminBookingsTab({
     });
   }, [bookings, search, statusFilter]);
 
-  const runAction = async (fn: () => Promise<void>, successMessage: string) => {
+  const runAction = async (
+    fn: () => Promise<string | void>,
+    defaultSuccessMessage: string
+  ) => {
     setBusy(true);
     try {
-      await fn();
+      const customMessage = await fn();
       await onRefresh();
       setActiveBooking(null);
-      onNotify('success', successMessage);
+      onNotify('success', customMessage || defaultSuccessMessage);
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Unable to update booking.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const trySendConfirmedEmail = async (
+    booking: Booking,
+    verifiedDownPayment: number,
+    remainingBalance: number
+  ): Promise<{ sent: boolean; reason?: string }> => {
+    if (!booking.customerEmail) {
+      return { sent: false, reason: 'No customer email on booking.' };
+    }
+    try {
+      const res = await triggerBookingEmail({
+        emailType: 'booking_confirmed',
+        bookingId: booking.id,
+        bookingRef: booking.bookingRef,
+        customerName: booking.customerName,
+        customerMobile: booking.customerMobile,
+        customerEmail: booking.customerEmail,
+        dressCode: booking.dressCode,
+        dressName: booking.dressName,
+        pickupDate: booking.pickupDate,
+        eventDate: booking.eventDate,
+        returnDate: booking.returnDate,
+        fulfillmentMethod: booking.fulfillmentMethod === 'lalamove' ? 'lalamove' : 'pickup',
+        deliveryAddress: booking.deliveryAddress,
+        deliveryNotes: booking.deliveryNotes,
+        rentalPrice: booking.rentalPrice,
+        requiredDownPayment: booking.requiredDownPayment,
+        verifiedDownPayment,
+        remainingBalance,
+        securityDeposit: booking.securityDeposit,
+        preferredPaymentMethod: booking.preferredPaymentMethod,
+        paymentReference: booking.paymentReference,
+        settings
+      });
+      return { sent: res.sent, reason: res.reason };
+    } catch (err) {
+      return {
+        sent: false,
+        reason: err instanceof Error ? err.message : 'Email could not be delivered.'
+      };
+    }
+  };
+
+  const handleManualConfirmationEmail = async (booking: Booking) => {
+    if (!booking.customerEmail) {
+      onNotify('error', 'No customer email address was provided for this booking.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await triggerBookingEmail({
+        emailType: 'booking_confirmed',
+        bookingId: booking.id,
+        bookingRef: booking.bookingRef,
+        customerName: booking.customerName,
+        customerMobile: booking.customerMobile,
+        customerEmail: booking.customerEmail,
+        dressCode: booking.dressCode,
+        dressName: booking.dressName,
+        pickupDate: booking.pickupDate,
+        eventDate: booking.eventDate,
+        returnDate: booking.returnDate,
+        fulfillmentMethod: booking.fulfillmentMethod === 'lalamove' ? 'lalamove' : 'pickup',
+        deliveryAddress: booking.deliveryAddress,
+        deliveryNotes: booking.deliveryNotes,
+        rentalPrice: booking.rentalPrice,
+        requiredDownPayment: booking.requiredDownPayment,
+        verifiedDownPayment: booking.verifiedDownPayment,
+        remainingBalance: booking.remainingBalance,
+        securityDeposit: booking.securityDeposit,
+        preferredPaymentMethod: booking.preferredPaymentMethod,
+        paymentReference: booking.paymentReference,
+        settings
+      });
+      if (res.sent) {
+        onNotify('success', `Confirmation email sent to ${booking.customerEmail}.`);
+      } else {
+        onNotify(
+          'error',
+          res.reason || 'Email credentials not set yet—use "Open in Email App" to send manually.'
+        );
+      }
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Unable to send confirmation email.');
     } finally {
       setBusy(false);
     }
@@ -170,9 +276,14 @@ export function AdminBookingsTab({
                     <p className="text-xs text-[#5C4D50] tabular-nums">{b.dressCode}</p>
                   </td>
                   <td className="py-3.5 px-4 text-xs text-[#5C4D50] tabular-nums whitespace-nowrap">
-                    {formatDisplayDate(b.pickupDate)} ·{' '}
-                    <span className="text-[#221719] font-medium">{formatDisplayDate(b.eventDate)}</span>{' '}
-                    · {formatDisplayDate(b.returnDate)}
+                    <p>
+                      {formatDisplayDate(b.pickupDate)} ·{' '}
+                      <span className="text-[#221719] font-medium">{formatDisplayDate(b.eventDate)}</span>{' '}
+                      · {formatDisplayDate(b.returnDate)}
+                    </p>
+                    <p className="text-[11px] text-[#9A7544] mt-0.5">
+                      {b.fulfillmentMethod === 'lalamove' ? 'Lalamove Delivery' : 'Shop Pick-up'}
+                    </p>
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap text-xs font-medium text-[#221719]">
                     {b.status}
@@ -268,6 +379,24 @@ export function AdminBookingsTab({
                   <FileCheck2 className="w-3.5 h-3.5" />
                   Rental Contract
                 </button>
+                {activeBooking.customerEmail && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleManualConfirmationEmail(activeBooking)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#5B0F1F] text-[#F8F5EF] text-xs font-medium hover:bg-[#430A16] disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Send Confirmation Email
+                  </button>
+                )}
+                <a
+                  href={buildBookingConfirmationMailtoUrl(activeBooking, settings)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#5B0F1F]/25 text-[#5B0F1F] text-xs font-medium hover:bg-[#F1ECE3]"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  Open in Email App
+                </a>
               </div>
             </div>
 
@@ -299,6 +428,32 @@ export function AdminBookingsTab({
                   {formatPHP(activeBooking.depositCollected - activeBooking.depositRefunded)}
                 </p>
               </div>
+            </div>
+
+            {/* Pick-up / Lalamove Fulfillment Details */}
+            <div className="border border-[#5B0F1F]/12 p-4 space-y-1.5 text-xs">
+              <p className="font-semibold text-[#5B0F1F] uppercase tracking-[0.12em]">
+                Pick-up or Delivery (Lalamove)
+              </p>
+              <p className="text-[#221719]">
+                Method:{' '}
+                <strong>
+                  {activeBooking.fulfillmentMethod === 'lalamove'
+                    ? 'Delivery via Lalamove'
+                    : 'Shop Pick-up (Taytay Atelier)'}
+                </strong>
+              </p>
+              {activeBooking.fulfillmentMethod === 'lalamove' && (
+                <>
+                  <p className="text-[#221719]">
+                    Delivery Address:{' '}
+                    <strong>{activeBooking.deliveryAddress || 'Not specified'}</strong>
+                  </p>
+                  {activeBooking.deliveryNotes && (
+                    <p className="text-[#5C4D50]">Delivery Notes: {activeBooking.deliveryNotes}</p>
+                  )}
+                </>
+              )}
             </div>
 
             {/* Customer Submitted Proof */}
@@ -375,8 +530,8 @@ export function AdminBookingsTab({
                       disabled={busy || verifyAmount <= 0}
                       onClick={() =>
                         runAction(
-                          () =>
-                            verifyDownPaymentAndOptionallyConfirm({
+                          async () => {
+                            await verifyDownPaymentAndOptionallyConfirm({
                               booking: activeBooking,
                               verifiedAmount: verifyAmount,
                               adminEmail,
@@ -384,7 +539,24 @@ export function AdminBookingsTab({
                               adminNotes: adminNoteInput,
                               allBlocks: blocks,
                               matchingPaymentId: matchingPendingPayment?.id
-                            }),
+                            });
+                            if (confirmOnVerify) {
+                              const nextRem = Math.max(
+                                0,
+                                activeBooking.rentalPrice - verifyAmount - activeBooking.balancePaid
+                              );
+                              const emailOutcome = await trySendConfirmedEmail(
+                                activeBooking,
+                                verifyAmount,
+                                nextRem
+                              );
+                              if (emailOutcome.sent) {
+                                return 'Down payment verified, reservation confirmed, and confirmation email sent.';
+                              }
+                              return 'Down payment verified and reservation confirmed.';
+                            }
+                            return 'Down payment verified.';
+                          },
                           confirmOnVerify
                             ? 'Down payment verified and reservation confirmed.'
                             : 'Down payment verified.'
@@ -402,7 +574,17 @@ export function AdminBookingsTab({
                         disabled={busy}
                         onClick={() =>
                           runAction(
-                            () => confirmBookingReservation(activeBooking, blocks),
+                            async () => {
+                              await confirmBookingReservation(activeBooking, blocks);
+                              const emailOutcome = await trySendConfirmedEmail(
+                                activeBooking,
+                                activeBooking.verifiedDownPayment,
+                                activeBooking.remainingBalance
+                              );
+                              return emailOutcome.sent
+                                ? 'Reservation confirmed and confirmation email sent.'
+                                : 'Reservation confirmed.';
+                            },
                             'Reservation confirmed.'
                           )
                         }

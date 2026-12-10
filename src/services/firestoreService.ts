@@ -28,6 +28,7 @@ import type {
   BookingStatus,
   Customer,
   Dress,
+  FulfillmentMethod,
   PaymentRecord,
   PaymentStatus,
   SiteSettings
@@ -137,6 +138,9 @@ export interface CreateBookingPayload {
   paymentProofUrl: string;
   customerNotes: string;
   bookingHoldHours: number;
+  fulfillmentMethod: FulfillmentMethod;
+  deliveryAddress?: string;
+  deliveryNotes?: string;
   contractAccepted?: boolean;
   contractSignedName?: string;
 }
@@ -144,6 +148,7 @@ export interface CreateBookingPayload {
 export async function submitCustomerBooking(payload: CreateBookingPayload): Promise<{
   bookingId: string;
   bookingRef: string;
+  blockId: string;
   holdExpiresAt: string;
   paymentStatus: PaymentStatus;
 }> {
@@ -153,6 +158,11 @@ export async function submitCustomerBooking(payload: CreateBookingPayload): Prom
   }
   if (payload.pickupDate > payload.eventDate || payload.eventDate > payload.returnDate) {
     throw new Error('Schedule must follow Pickup Date <= Event Date <= Return Date.');
+  }
+  const cleanDeliveryAddress = (payload.deliveryAddress || '').trim().slice(0, 300);
+  const cleanDeliveryNotes = (payload.deliveryNotes || '').trim().slice(0, 250);
+  if (payload.fulfillmentMethod === 'lalamove' && cleanDeliveryAddress.length < 5) {
+    throw new Error('Please enter your complete delivery address for Lalamove delivery.');
   }
 
   // Re-check live availability right before creating reservation
@@ -222,6 +232,9 @@ export async function submitCustomerBooking(payload: CreateBookingPayload): Prom
     adminNotes: '',
     cancellationReason: '',
     holdExpiresAt,
+    fulfillmentMethod: payload.fulfillmentMethod,
+    deliveryAddress: payload.fulfillmentMethod === 'lalamove' ? cleanDeliveryAddress : '',
+    deliveryNotes: payload.fulfillmentMethod === 'lalamove' ? cleanDeliveryNotes : '',
     contractAccepted: Boolean(payload.contractAccepted),
     contractSignedName: (payload.contractSignedName || payload.customerFullName).trim().slice(0, 120),
     contractSignedAt: payload.contractAccepted ? new Date().toISOString() : '',
@@ -270,7 +283,7 @@ export async function submitCustomerBooking(payload: CreateBookingPayload): Prom
 
   try {
     await batch.commit();
-    return { bookingId, bookingRef, holdExpiresAt, paymentStatus };
+    return { bookingId, bookingRef, blockId, holdExpiresAt, paymentStatus };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'bookings');
   }

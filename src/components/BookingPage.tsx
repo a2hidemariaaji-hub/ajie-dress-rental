@@ -1,8 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, FileCheck2, FileText, Lock, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  FileCheck2,
+  FileText,
+  Lock,
+  Mail,
+  Store,
+  Truck,
+  Upload
+} from 'lucide-react';
 import { formatDisplayDate, formatPHP, todayISO } from '../data/defaults.ts';
+import { triggerBookingEmail } from '../services/emailService.ts';
 import { findConflictingBlocks, submitCustomerBooking } from '../services/firestoreService.ts';
-import type { AvailabilityBlock, Booking, Dress, PaymentStatus, SiteSettings } from '../types/ajie.ts';
+import type {
+  AvailabilityBlock,
+  Booking,
+  Dress,
+  FulfillmentMethod,
+  PaymentStatus,
+  SiteSettings
+} from '../types/ajie.ts';
 import { compressImageFile } from '../utils/imageUpload.ts';
 import { DressImage } from './DressImage.tsx';
 import { type DocumentKind, RentalDocumentModal } from './RentalDocumentModal.tsx';
@@ -30,6 +49,9 @@ interface BookingReceipt {
   eventDate: string;
   pickupDate: string;
   returnDate: string;
+  fulfillmentMethod: FulfillmentMethod;
+  deliveryAddress: string;
+  deliveryNotes: string;
   rentalPrice: number;
   requiredDownPayment: number;
   submittedDownPayment: number;
@@ -40,6 +62,7 @@ interface BookingReceipt {
   holdExpiresAt: string;
   contractSignedName: string;
   contractSignedAt: string;
+  emailSent: boolean;
 }
 
 function shiftDate(iso: string, deltaDays: number): string {
@@ -82,6 +105,9 @@ export function BookingPage({
   const [eventDate, setEventDate] = useState(initialEventDate || '');
   const [pickupDate, setPickupDate] = useState(initialEventDate ? shiftDate(initialEventDate, -1) : '');
   const [returnDate, setReturnDate] = useState(initialEventDate ? shiftDate(initialEventDate, 1) : '');
+  const [fulfillmentMethod, setFulfillmentMethod] = useState<FulfillmentMethod>('pickup');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState(
     settings.paymentMethods[0]?.label || 'GCash'
   );
@@ -192,12 +218,20 @@ export function BookingPage({
       setFormError('Please enter a valid mobile number so AJIÉ can contact you.');
       return;
     }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setFormError('Please enter a valid email address so we can send your booking details and confirmation.');
+      return;
+    }
     if (!pickupDate || !eventDate || !returnDate) {
       setFormError('Please select your event, pickup, and return dates.');
       return;
     }
     if (!dateValidation.valid) {
       setFormError(dateValidation.message || 'Please check your selected dates.');
+      return;
+    }
+    if (fulfillmentMethod === 'lalamove' && deliveryAddress.trim().length < 5) {
+      setFormError('Please enter your complete delivery address for Lalamove delivery.');
       return;
     }
     if (!agreedToContract) {
@@ -216,6 +250,9 @@ export function BookingPage({
         eventDate,
         pickupDate,
         returnDate,
+        fulfillmentMethod,
+        deliveryAddress,
+        deliveryNotes,
         preferredPaymentMethod: paymentMethod,
         submittedDownPayment: Number(downPaymentAmount || 0),
         paymentReference,
@@ -225,6 +262,39 @@ export function BookingPage({
         contractAccepted: true,
         contractSignedName: fullName.trim()
       });
+
+      let emailSent = false;
+      try {
+        const emailRes = await triggerBookingEmail({
+          emailType: 'booking_received',
+          bookingId: result.bookingId,
+          bookingRef: result.bookingRef,
+          blockId: result.blockId,
+          customerName: fullName.trim(),
+          customerMobile: mobileNumber.trim(),
+          customerEmail: email.trim(),
+          dressCode: selectedDress.code,
+          dressName: selectedDress.name,
+          pickupDate,
+          eventDate,
+          returnDate,
+          fulfillmentMethod,
+          deliveryAddress: fulfillmentMethod === 'lalamove' ? deliveryAddress.trim() : '',
+          deliveryNotes: fulfillmentMethod === 'lalamove' ? deliveryNotes.trim() : '',
+          rentalPrice: selectedDress.rentalPrice,
+          requiredDownPayment: selectedDress.downPayment,
+          verifiedDownPayment: 0,
+          submittedDownPayment: Number(downPaymentAmount || 0),
+          remainingBalance: selectedDress.rentalPrice,
+          securityDeposit: selectedDress.securityDeposit,
+          preferredPaymentMethod: paymentMethod,
+          paymentReference: paymentReference.trim(),
+          settings
+        });
+        emailSent = Boolean(emailRes.sent);
+      } catch {
+        // Keep booking successful even if email delivery fails or is unconfigured
+      }
 
       await onBookingCreated();
       setReceipt({
@@ -238,6 +308,9 @@ export function BookingPage({
         eventDate,
         pickupDate,
         returnDate,
+        fulfillmentMethod,
+        deliveryAddress: fulfillmentMethod === 'lalamove' ? deliveryAddress.trim() : '',
+        deliveryNotes: fulfillmentMethod === 'lalamove' ? deliveryNotes.trim() : '',
         rentalPrice: selectedDress.rentalPrice,
         requiredDownPayment: selectedDress.downPayment,
         submittedDownPayment: Number(downPaymentAmount || 0),
@@ -247,9 +320,15 @@ export function BookingPage({
         paymentStatus: result.paymentStatus,
         holdExpiresAt: result.holdExpiresAt,
         contractSignedName: fullName.trim(),
-        contractSignedAt: signedAt
+        contractSignedAt: signedAt,
+        emailSent
       });
-      onNotify('success', `Booking request ${result.bookingRef} submitted.`);
+      onNotify(
+        'success',
+        emailSent
+          ? `Booking request ${result.bookingRef} submitted and email sent.`
+          : `Booking request ${result.bookingRef} submitted.`
+      );
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Could not complete booking. Please try again.';
@@ -273,6 +352,9 @@ export function BookingPage({
     eventDate: eventDate || todayStr,
     pickupDate: pickupDate || todayStr,
     returnDate: returnDate || todayStr,
+    fulfillmentMethod,
+    deliveryAddress: fulfillmentMethod === 'lalamove' ? deliveryAddress.trim() : '',
+    deliveryNotes: fulfillmentMethod === 'lalamove' ? deliveryNotes.trim() : '',
     rentalPrice: selectedDress?.rentalPrice || 0,
     requiredDownPayment: selectedDress?.downPayment || 0,
     securityDeposit: selectedDress?.securityDeposit || 0,
@@ -308,6 +390,9 @@ export function BookingPage({
     eventDate: r.eventDate,
     pickupDate: r.pickupDate,
     returnDate: r.returnDate,
+    fulfillmentMethod: r.fulfillmentMethod,
+    deliveryAddress: r.deliveryAddress,
+    deliveryNotes: r.deliveryNotes,
     rentalPrice: r.rentalPrice,
     requiredDownPayment: r.requiredDownPayment,
     securityDeposit: r.securityDeposit,
@@ -345,11 +430,21 @@ export function BookingPage({
           <h1 className="font-display text-3xl sm:text-4xl text-[#5B0F1F] mb-3">
             Thank you, {receipt.customerName}
           </h1>
-          <p className="text-sm text-[#5C4D50] leading-relaxed mb-8">
+          <p className="text-sm text-[#5C4D50] leading-relaxed mb-6">
             Your reservation request has been recorded with a temporary{' '}
             {settings.bookingHoldHours}-hour date hold while AJIÉ verifies your details,
             availability, and down payment. Your booking becomes Confirmed only after verification.
           </p>
+
+          {receipt.emailSent && receipt.customerEmail && (
+            <div className="mb-6 bg-[#F8F5EF] border border-[#166534]/30 px-4 py-3 text-xs text-[#166534] flex items-center gap-2">
+              <Mail className="w-4 h-4 shrink-0" />
+              <span>
+                A booking summary email with your pick-up/delivery and payment details has been sent
+                to <strong>{receipt.customerEmail}</strong>.
+              </span>
+            </div>
+          )}
 
           <div className="bg-[#F8F5EF] border border-[#5B0F1F]/12 p-6 mb-8 space-y-3 text-sm">
             <div className="flex justify-between gap-4 border-b border-[#5B0F1F]/10 pb-3">
@@ -371,6 +466,23 @@ export function BookingPage({
                 {formatDisplayDate(receipt.returnDate)}
               </span>
             </div>
+            <div className="flex justify-between gap-4">
+              <span className="text-[#5C4D50]">Pick-up or Delivery</span>
+              <span className="font-medium text-[#221719] text-right">
+                {receipt.fulfillmentMethod === 'lalamove'
+                  ? 'Delivery via Lalamove'
+                  : 'Shop Pick-up (Taytay Atelier)'}
+              </span>
+            </div>
+            {receipt.fulfillmentMethod === 'lalamove' && receipt.deliveryAddress && (
+              <div className="flex justify-between gap-4 text-xs">
+                <span className="text-[#5C4D50]">Lalamove Address</span>
+                <span className="font-medium text-[#221719] text-right max-w-sm">
+                  {receipt.deliveryAddress}
+                  {receipt.deliveryNotes ? ` (${receipt.deliveryNotes})` : ''}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between gap-4 tabular-nums">
               <span className="text-[#5C4D50]">Rental Price</span>
               <span className="font-medium text-[#221719]">{formatPHP(receipt.rentalPrice)}</span>
@@ -382,7 +494,7 @@ export function BookingPage({
               </span>
             </div>
             <div className="flex justify-between gap-4 tabular-nums">
-              <span className="text-[#5C4D50]">Security Deposit (Due Separately on Pickup)</span>
+              <span className="text-[#5C4D50]">Security Deposit (Due Separately)</span>
               <span className="font-medium text-[#9A7544]">
                 {formatPHP(receipt.securityDeposit)}
               </span>
@@ -538,10 +650,11 @@ export function BookingPage({
               </div>
               <div>
                 <label className="block text-xs uppercase tracking-[0.12em] text-[#5C4D50] mb-1.5">
-                  Email Address (Optional)
+                  Email Address * (For Confirmation)
                 </label>
                 <input
                   type="email"
+                  required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="camille@example.com"
@@ -552,7 +665,9 @@ export function BookingPage({
           </div>
 
           <div className="pt-4 border-t border-[#5B0F1F]/10">
-            <h2 className="font-display text-2xl text-[#5B0F1F] mb-4">2. Dress &amp; Schedule</h2>
+            <h2 className="font-display text-2xl text-[#5B0F1F] mb-4">
+              2. Dress, Schedule &amp; Pick-up / Delivery
+            </h2>
             <div className="space-y-4">
               <div>
                 <label className="block text-xs uppercase tracking-[0.12em] text-[#5C4D50] mb-1.5">
@@ -575,7 +690,7 @@ export function BookingPage({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs uppercase tracking-[0.12em] text-[#5C4D50] mb-1.5">
-                    Pickup Date *
+                    {fulfillmentMethod === 'lalamove' ? 'Dispatch Date *' : 'Pickup Date *'}
                   </label>
                   <input
                     type="date"
@@ -638,6 +753,91 @@ export function BookingPage({
                   Dates are open for reservation request.
                 </p>
               )}
+
+              {/* Pick-up or Delivery via Lalamove */}
+              <div className="pt-2 space-y-3">
+                <label className="block text-xs uppercase tracking-[0.12em] text-[#5C4D50]">
+                  How Would You Like to Receive the Dress? *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setFulfillmentMethod('pickup')}
+                    className={`text-left p-4 border transition-colors cursor-pointer ${
+                      fulfillmentMethod === 'pickup'
+                        ? 'bg-[#F8F5EF] border-[#5B0F1F] text-[#221719]'
+                        : 'bg-white border-[#5B0F1F]/15 text-[#5C4D50] hover:border-[#5B0F1F]/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-medium text-sm text-[#5B0F1F]">
+                      <Store className="w-4 h-4 shrink-0" />
+                      <span>Shop Pick-up</span>
+                    </div>
+                    <p className="text-xs text-[#5C4D50] mt-1 leading-relaxed">
+                      Pick up in person at our Taytay, Rizal shop by appointment.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFulfillmentMethod('lalamove')}
+                    className={`text-left p-4 border transition-colors cursor-pointer ${
+                      fulfillmentMethod === 'lalamove'
+                        ? 'bg-[#F8F5EF] border-[#5B0F1F] text-[#221719]'
+                        : 'bg-white border-[#5B0F1F]/15 text-[#5C4D50] hover:border-[#5B0F1F]/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-medium text-sm text-[#5B0F1F]">
+                      <Truck className="w-4 h-4 shrink-0" />
+                      <span>Delivery via Lalamove</span>
+                    </div>
+                    <p className="text-xs text-[#5C4D50] mt-1 leading-relaxed">
+                      Courier dispatch from Taytay, Rizal (delivery fee shouldered by client).
+                    </p>
+                  </button>
+                </div>
+
+                {fulfillmentMethod === 'pickup' ? (
+                  <div className="bg-[#F8F5EF] border border-[#5B0F1F]/12 p-3.5 text-xs text-[#5C4D50] space-y-1">
+                    <p className="font-medium text-[#221719]">{settings.address}</p>
+                    <p>Fitting / Pick-up Hours: {settings.fittingHours}</p>
+                  </div>
+                ) : (
+                  <div className="bg-[#F8F5EF] border border-[#5B0F1F]/15 p-4 space-y-3">
+                    <div>
+                      <label className="block text-xs uppercase tracking-[0.12em] text-[#5C4D50] mb-1.5">
+                        Complete Lalamove Delivery Address *
+                      </label>
+                      <input
+                        type="text"
+                        required={fulfillmentMethod === 'lalamove'}
+                        maxLength={300}
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="House/Unit #, Street, Barangay, City & Pin Landmark"
+                        className="w-full bg-white border border-[#5B0F1F]/20 px-3.5 py-2.5 text-sm text-[#221719] focus:outline-none focus:border-[#5B0F1F]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs uppercase tracking-[0.12em] text-[#5C4D50] mb-1.5">
+                        Delivery Time / Receiver Notes (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={250}
+                        value={deliveryNotes}
+                        onChange={(e) => setDeliveryNotes(e.target.value)}
+                        placeholder="e.g. Receiver name, preferred Lalamove dispatch time, gate instructions"
+                        className="w-full bg-white border border-[#5B0F1F]/20 px-3.5 py-2.5 text-sm text-[#221719] focus:outline-none focus:border-[#5B0F1F]"
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#5C4D50]">
+                      Note: Remaining rental balance and refundable security deposit must be settled
+                      before Lalamove rider dispatch.
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -856,10 +1056,16 @@ export function BookingPage({
                 </div>
                 <div className="flex justify-between tabular-nums pt-3 border-t border-[#5B0F1F]/10">
                   <span className="text-[#5C4D50]">
-                    Security Deposit (Separate · Due on Pickup)
+                    Security Deposit (Separate · Due on {fulfillmentMethod === 'lalamove' ? 'Dispatch' : 'Pickup'})
                   </span>
                   <span className="font-medium text-[#9A7544]">
                     {formatPHP(selectedDress.securityDeposit)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-3 pt-3 border-t border-[#5B0F1F]/10 text-xs">
+                  <span className="text-[#5C4D50]">Fulfillment Method</span>
+                  <span className="font-medium text-[#5B0F1F] text-right">
+                    {fulfillmentMethod === 'lalamove' ? 'Delivery via Lalamove' : 'Shop Pick-up'}
                   </span>
                 </div>
               </div>
