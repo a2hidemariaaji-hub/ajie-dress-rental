@@ -379,7 +379,7 @@ export function AdminBookingsTab({
                   <FileCheck2 className="w-3.5 h-3.5" />
                   Rental Contract
                 </button>
-                {activeBooking.customerEmail && (
+                {activeBooking.customerEmail ? (
                   <button
                     type="button"
                     disabled={busy}
@@ -389,6 +389,10 @@ export function AdminBookingsTab({
                     <Send className="w-3.5 h-3.5" />
                     Send Confirmation Email
                   </button>
+                ) : (
+                  <span className="inline-flex items-center px-2.5 py-1.5 text-[11px] text-[#5C4D50] bg-white border border-[#5B0F1F]/15">
+                    No email saved on this booking
+                  </span>
                 )}
                 <a
                   href={buildBookingConfirmationMailtoUrl(activeBooking, settings)}
@@ -553,7 +557,9 @@ export function AdminBookingsTab({
                               if (emailOutcome.sent) {
                                 return 'Down payment verified, reservation confirmed, and confirmation email sent.';
                               }
-                              return 'Down payment verified and reservation confirmed.';
+                              return emailOutcome.reason
+                                ? `Down payment verified & confirmed (Email not sent: ${emailOutcome.reason})`
+                                : 'Down payment verified and reservation confirmed.';
                             }
                             return 'Down payment verified.';
                           },
@@ -581,8 +587,11 @@ export function AdminBookingsTab({
                                 activeBooking.verifiedDownPayment,
                                 activeBooking.remainingBalance
                               );
-                              return emailOutcome.sent
-                                ? 'Reservation confirmed and confirmation email sent.'
+                              if (emailOutcome.sent) {
+                                return 'Reservation confirmed and confirmation email sent.';
+                              }
+                              return emailOutcome.reason
+                                ? `Reservation confirmed (Email not sent: ${emailOutcome.reason})`
                                 : 'Reservation confirmed.';
                             },
                             'Reservation confirmed.'

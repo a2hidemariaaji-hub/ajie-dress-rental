@@ -63,6 +63,7 @@ interface BookingReceipt {
   contractSignedName: string;
   contractSignedAt: string;
   emailSent: boolean;
+  emailNotice?: string;
 }
 
 function shiftDate(iso: string, deltaDays: number): string {
@@ -264,6 +265,7 @@ export function BookingPage({
       });
 
       let emailSent = false;
+      let emailNotice = '';
       try {
         const emailRes = await triggerBookingEmail({
           emailType: 'booking_received',
@@ -292,8 +294,12 @@ export function BookingPage({
           settings
         });
         emailSent = Boolean(emailRes.sent);
-      } catch {
-        // Keep booking successful even if email delivery fails or is unconfigured
+        if (!emailSent && emailRes.reason) {
+          emailNotice = emailRes.reason;
+        }
+      } catch (emailErr) {
+        emailNotice =
+          emailErr instanceof Error ? emailErr.message : 'Email notification could not be sent yet.';
       }
 
       await onBookingCreated();
@@ -321,7 +327,8 @@ export function BookingPage({
         holdExpiresAt: result.holdExpiresAt,
         contractSignedName: fullName.trim(),
         contractSignedAt: signedAt,
-        emailSent
+        emailSent,
+        emailNotice
       });
       onNotify(
         'success',
@@ -442,6 +449,15 @@ export function BookingPage({
               <span>
                 A booking summary email with your pick-up/delivery and payment details has been sent
                 to <strong>{receipt.customerEmail}</strong>.
+              </span>
+            </div>
+          )}
+
+          {!receipt.emailSent && receipt.emailNotice && (
+            <div className="mb-6 bg-[#FEF3C7] border border-[#D97706]/35 px-4 py-3 text-xs text-[#92400E] flex items-center gap-2">
+              <Mail className="w-4 h-4 shrink-0" />
+              <span>
+                Booking saved! Automatic email note: {receipt.emailNotice}
               </span>
             </div>
           )}

@@ -1,8 +1,11 @@
 import fs from 'fs';
+import { createRequire } from 'module';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { IncomingMessage, ServerResponse } from 'http';
 import nodemailer from 'nodemailer';
+
+const require = createRequire(import.meta.url);
 
 interface FirebaseAppletConfig {
   projectId: string;
@@ -111,7 +114,11 @@ function loadFirebaseConfig(): FirebaseAppletConfig {
       return JSON.parse(fs.readFileSync(candidate, 'utf8')) as FirebaseAppletConfig;
     }
   }
-  throw new Error('firebase-applet-config.json could not be located.');
+  try {
+    return require('../firebase-applet-config.json') as FirebaseAppletConfig;
+  } catch {
+    throw new Error('firebase-applet-config.json could not be located.');
+  }
 }
 
 async function verifyAdminBearerToken(
