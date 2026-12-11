@@ -122,7 +122,7 @@ export default function App() {
         <main className="flex-1">
           {loadingPublic ? (
             <div className="max-w-7xl mx-auto px-4 sm:px-8 py-20 text-center">
-              <p className="font-display text-2xl text-[#5B0F1F]">Preparing AJIÉ Atelier...</p>
+              <p className="font-display text-2xl text-[#5B0F1F]">Preparing AJIÉ Dress Rental...</p>
             </div>
           ) : (
             <>
