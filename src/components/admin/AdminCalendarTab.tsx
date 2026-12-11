@@ -1,17 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Lock, Trash2 } from 'lucide-react';
+import { Lock, RotateCcw, Trash2 } from 'lucide-react';
 import { formatDisplayDate, todayISO } from '../../data/defaults.ts';
 import {
   createManualAvailabilityBlock,
   findConflictingBlocks,
   isBlockCurrentlyActive,
+  releaseAvailabilityBlocks,
   removeAvailabilityBlock
 } from '../../services/firestoreService.ts';
-import type { AvailabilityBlock, Dress } from '../../types/ajie.ts';
+import type { AvailabilityBlock, Booking, Dress } from '../../types/ajie.ts';
 
 interface AdminCalendarTabProps {
   dresses: Dress[];
   blocks: AvailabilityBlock[];
+  bookings: Booking[];
   onRefresh: () => Promise<void>;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
@@ -19,6 +21,7 @@ interface AdminCalendarTabProps {
 export function AdminCalendarTab({
   dresses,
   blocks,
+  bookings,
   onRefresh,
   onNotify
 }: AdminCalendarTabProps) {
@@ -77,14 +80,47 @@ export function AdminCalendarTab({
     }
   };
 
+  const bookingsById = useMemo(() => {
+    const map = new Map<string, Booking>();
+    for (const b of bookings) map.set(b.id, b);
+    return map;
+  }, [bookings]);
+
+  const staleBlocks = useMemo(() => {
+    return blocks.filter((blk) => {
+      if (!blk.bookingId) return false;
+      const linked = bookingsById.get(blk.bookingId);
+      return (
+        !linked ||
+        linked.status === 'Returned' ||
+        linked.status === 'Cancelled' ||
+        linked.status === 'Rejected'
+      );
+    });
+  }, [blocks, bookingsById]);
+
   const handleRemoveBlock = async (blk: AvailabilityBlock) => {
     setBusy(true);
     try {
       await removeAvailabilityBlock(blk.id);
       await onRefresh();
-      onNotify('success', 'Calendar block removed.');
+      onNotify('success', 'Calendar block removed and dates released.');
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Failed to remove block.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReleaseAllStale = async () => {
+    if (staleBlocks.length === 0) return;
+    setBusy(true);
+    try {
+      await releaseAvailabilityBlocks(staleBlocks.map((b) => b.id));
+      await onRefresh();
+      onNotify('success', `Released ${staleBlocks.length} returned/closed calendar block(s).`);
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Failed to release dates.');
     } finally {
       setBusy(false);
     }
@@ -198,6 +234,25 @@ export function AdminCalendarTab({
           </select>
         </div>
 
+        {staleBlocks.length > 0 && (
+          <div className="bg-[#FEF3C7] border border-[#D97706]/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-[#92400E]">
+              <strong>{staleBlocks.length}</strong> calendar block(s) belong to bookings already
+              marked <strong>Returned</strong>, <strong>Cancelled</strong>, or{' '}
+              <strong>Rejected</strong>. Release them so those dates open back up.
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleReleaseAllStale}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#5B0F1F] text-[#F8F5EF] text-xs font-medium uppercase tracking-wider shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Release Returned Dates
+            </button>
+          </div>
+        )}
+
         {visibleBlocks.length === 0 ? (
           <p className="text-sm text-[#5C4D50] py-6">No calendar blocks recorded yet.</p>
         ) : (
@@ -215,6 +270,19 @@ export function AdminCalendarTab({
               <tbody className="divide-y divide-[#5B0F1F]/10">
                 {visibleBlocks.map((blk) => {
                   const active = isBlockCurrentlyActive(blk);
+                  const linkedBooking = blk.bookingId ? bookingsById.get(blk.bookingId) : undefined;
+                  const isClosedBooking =
+                    Boolean(blk.bookingId) &&
+                    (!linkedBooking ||
+                      linkedBooking.status === 'Returned' ||
+                      linkedBooking.status === 'Cancelled' ||
+                      linkedBooking.status === 'Rejected');
+                  const canRemove =
+                    blk.blockType === 'maintenance' ||
+                    blk.blockType === 'personal_use' ||
+                    !active ||
+                    isClosedBooking;
+
                   return (
                     <tr key={blk.id}>
                       <td className="py-3 px-3">
@@ -227,7 +295,9 @@ export function AdminCalendarTab({
                         {formatDisplayDate(blk.startDate)} – {formatDisplayDate(blk.endDate)}
                       </td>
                       <td className="py-3 px-3 text-xs whitespace-nowrap">
-                        {blk.blockType === 'confirmed_booking'
+                        {isClosedBooking
+                          ? `Reserved (${linkedBooking ? linkedBooking.status : 'Closed'})`
+                          : blk.blockType === 'confirmed_booking'
                           ? 'Confirmed Booking'
                           : blk.blockType === 'pending_hold'
                           ? active
@@ -241,14 +311,13 @@ export function AdminCalendarTab({
                         {blk.bookingRef || blk.reason}
                       </td>
                       <td className="py-3 px-3 text-right">
-                        {(blk.blockType === 'maintenance' ||
-                          blk.blockType === 'personal_use' ||
-                          !active) && (
+                        {canRemove && (
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => handleRemoveBlock(blk)}
                             aria-label="Remove block"
+                            title="Release dates back to Available"
                             className="p-1.5 text-[#991B1B] hover:bg-[#FEE2E2] cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />

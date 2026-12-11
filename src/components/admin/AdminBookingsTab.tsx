@@ -21,6 +21,7 @@ import {
   confirmBookingReservation,
   recordPickupSettlement,
   recordReturnAndDepositRefund,
+  releaseAvailabilityBlocks,
   verifyDownPaymentAndOptionallyConfirm
 } from '../../services/firestoreService.ts';
 import type { AvailabilityBlock, Booking, PaymentRecord, SiteSettings } from '../../types/ajie.ts';
@@ -739,9 +740,10 @@ export function AdminBookingsTab({
                           method: pickupMethod,
                           referenceNumber: refundRef,
                           notes: adminNoteInput,
-                          adminEmail
+                          adminEmail,
+                          allBlocks: blocks
                         }),
-                      'Dress marked Returned and deposit refund recorded.'
+                      'Dress marked Returned, deposit refund recorded, and calendar dates released.'
                     )
                   }
                   className="px-4 py-2 bg-[#166534] text-white text-xs font-medium uppercase tracking-wider cursor-pointer"
@@ -750,6 +752,37 @@ export function AdminBookingsTab({
                 </button>
               </div>
             )}
+
+            {activeBooking.status === 'Returned' &&
+              blocks.some((b) => b.bookingId === activeBooking.id) && (
+                <div className="border border-[#D97706]/35 bg-[#FEF3C7]/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-[#92400E]">
+                    <p className="font-semibold uppercase tracking-[0.12em]">
+                      Calendar Dates Still Marked Reserved
+                    </p>
+                    <p className="mt-1">
+                      This dress is already marked Returned, so you can release its reserved dates
+                      back to Available on the calendar.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      runAction(
+                        () =>
+                          releaseAvailabilityBlocks(
+                            blocks.filter((b) => b.bookingId === activeBooking.id).map((b) => b.id)
+                          ),
+                        'Reserved calendar dates released back to Available.'
+                      )
+                    }
+                    className="px-4 py-2 bg-[#5B0F1F] text-[#F8F5EF] text-xs font-medium uppercase tracking-wider shrink-0 cursor-pointer"
+                  >
+                    Release Calendar Dates
+                  </button>
+                </div>
+              )}
 
             {/* Step 4: Reject / Cancel */}
             {activeBooking.status !== 'Returned' &&

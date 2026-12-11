@@ -671,9 +671,24 @@ export async function recordReturnAndDepositRefund(params: {
   referenceNumber: string;
   notes: string;
   adminEmail: string;
+  allBlocks?: AvailabilityBlock[];
 }): Promise<void> {
-  const { booking, refundAmount, method, referenceNumber, notes, adminEmail } = params;
+  const { booking, refundAmount, method, referenceNumber, notes, adminEmail, allBlocks } = params;
   const totalRefunded = booking.depositRefunded + refundAmount;
+
+  let linkedBlocks: AvailabilityBlock[] = [];
+  if (allBlocks) {
+    linkedBlocks = allBlocks.filter((b) => b.bookingId === booking.id);
+  } else {
+    const blkSnap = await getDocs(
+      query(collection(db, 'availabilityBlocks'), where('bookingId', '==', booking.id), limit(20))
+    );
+    linkedBlocks = blkSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<AvailabilityBlock, 'id'>)
+    }));
+  }
+
   const batch = writeBatch(db);
 
   batch.update(doc(db, 'bookings', booking.id), {
@@ -683,6 +698,10 @@ export async function recordReturnAndDepositRefund(params: {
     adminNotes: notes || booking.adminNotes,
     updatedAt: serverTimestamp()
   });
+
+  for (const blk of linkedBlocks) {
+    batch.delete(doc(db, 'availabilityBlocks', blk.id));
+  }
 
   if (refundAmount > 0) {
     batch.set(doc(db, 'payments', generateDocId('pay')), {
@@ -710,6 +729,19 @@ export async function recordReturnAndDepositRefund(params: {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
+  }
+}
+
+export async function releaseAvailabilityBlocks(blockIds: string[]): Promise<void> {
+  if (blockIds.length === 0) return;
+  const batch = writeBatch(db);
+  for (const id of blockIds) {
+    batch.delete(doc(db, 'availabilityBlocks', id));
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'availabilityBlocks');
   }
 }
 

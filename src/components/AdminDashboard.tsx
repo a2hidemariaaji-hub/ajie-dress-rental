@@ -115,7 +115,15 @@ export function AdminDashboard({
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      onNotify('error', err instanceof Error ? err.message : 'Sign-in could not be completed.');
+      const msg = err instanceof Error ? err.message : 'Sign-in could not be completed.';
+      if (msg.includes('auth/unauthorized-domain')) {
+        onNotify(
+          'error',
+          `Google Sign-In is not authorized for "${window.location.hostname}". Open https://ajie-dress-rental.vercel.app or add "${window.location.hostname}" in Firebase Authentication → Settings → Authorized domains.`
+        );
+        return;
+      }
+      onNotify('error', msg);
     }
   };
 
@@ -447,6 +455,7 @@ export function AdminDashboard({
         <AdminCalendarTab
           dresses={dresses}
           blocks={blocks}
+          bookings={bookings}
           onRefresh={loadAdminData}
           onNotify={onNotify}
         />
