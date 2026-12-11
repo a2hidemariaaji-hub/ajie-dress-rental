@@ -162,7 +162,7 @@ export function AvailabilityCalendarPage({
               </span>
             </div>
             <div className="flex items-center justify-between text-xs py-1">
-              <span className="text-[#221719]">Atelier Maintenance / Personal</span>
+              <span className="text-[#221719]">Rental Maintenance / Personal</span>
               <span className="px-2 py-0.5 bg-[#E8D7D1] text-[#5B0F1F] font-medium">
                 Blocked
               </span>
